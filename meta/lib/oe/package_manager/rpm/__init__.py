@@ -5,6 +5,7 @@
 #
 
 import shutil
+import sqlite3
 import subprocess
 from oe.package_manager import *
 
@@ -360,6 +361,26 @@ class RpmPM(PackageManager):
                 (bb.note, bb.fatal)[fatal]("Could not invoke dnf. Command "
                      "'%s' returned %d:" % (' '.join(cmd), e.returncode))
             return e.output.decode("utf-8")
+        finally:
+            self._strip_dnf_history(cmd, dnf_args)
+
+    def _strip_dnf_history(self, cmd, dnf_args):
+        # dnf records its whole command line, with the build paths of the
+        # sysroot, rootfs and repository, as the transaction description in
+        # the image. Keep only the arguments given here, so that the image
+        # does not depend on the build directory.
+        db = oe.path.join(self.target_rootfs, "usr/lib/sysimage/libdnf5/transaction_history.sqlite")
+        if not os.path.exists(db):
+            return
+        conn = sqlite3.connect(db)
+        try:
+            # Overwrite the old text in the freed space, too
+            conn.execute("PRAGMA secure_delete = ON")
+            with conn:
+                conn.execute("UPDATE trans SET description = ? WHERE description = ?",
+                             (" ".join(["dnf"] + dnf_args), " ".join(cmd)))
+        finally:
+            conn.close()
 
     def dump_install_solution(self, pkgs):
         with open(self.solution_manifest, 'w') as f:
