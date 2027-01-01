@@ -185,10 +185,12 @@ python cargo_common_do_patch_paths() {
                     repo = '%s://%s@%s%s' % (ud.proto, ud.user, ud.host, ud.path)
                 else:
                     repo = '%s://%s%s' % (ud.proto, ud.host, ud.path)
-                subdir = ud.parm.get('subdir')
-                if subdir is not None:
-                    destsuffix = os.path.join(destsuffix, subdir)
-                path = '%s = { path = "%s" }' % (name, os.path.join(workdir, destsuffix))
+                # As in the git fetcher, subdir is the parent of destsuffix
+                repodir = os.path.join(workdir, ud.parm.get('subdir', ''), destsuffix)
+                # Cargo wants the crate itself, which can be anywhere in the repo.
+                # If it is missing, let cargo report the error.
+                cratedir = oe.rust.find_crate_dir(repodir, name) or repodir
+                path = '%s = { path = "%s" }' % (name, cratedir)
                 patches.setdefault(repo, []).append(path)
 
     with open(cargo_config, "a+") as config:
